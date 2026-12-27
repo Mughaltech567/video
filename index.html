@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Video Gallery — 100 Boxes · One Link</title>
+<style>
+  *{ box-sizing: border-box; }
+  html, body{ margin:0; padding:0; font-family: system-ui, -apple-system, sans-serif; color:#0b3b45; background: linear-gradient(160deg, #6ff0e2 0%, #2ec9d6 45%, #0e8fb8 100%); background-attachment: fixed; }
+  .hero{ text-align:center; padding: 20px 14px 14px; color:#fff; text-shadow: 0 2px 10px rgba(0,60,70,.35); }
+  .controls{ position: sticky; top: 0; z-index: 999; background: rgba(255,255,255,.93); backdrop-filter: blur(10px); border-bottom: 3px solid #cfd8dc; padding: 10px 12px 12px; }
+  .input-row, .btn-row, .status, .counter{ max-width:1280px; margin: 0 auto; }
+  .input-row{ display:flex; gap:9px; flex-wrap:wrap; }
+  #urlInput{ flex: 1 1 320px; padding: 13px 15px; font-size: 15px; border: 3px solid #b0bec5; border-radius: 12px; outline: none; }
+  .btn{ padding: 13px 17px; font-weight: 800; border-radius: 12px; border: 3px solid #90a4ae; background: #fff; color:#0b3b45; cursor: pointer; }
+  .btn.play{ flex: 1 1 240px; background: linear-gradient(180deg,#00e6cc,#00a99d); border-color:#00897b; color:#fff; box-shadow: 0 4px 0 #00796b; }
+  .btn-row{ display:flex; gap:9px; flex-wrap:wrap; margin-top: 9px; }
+  .status{ margin-top: 9px; font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 8px; }
+  .status.ok{ color:#00564d; background:#e0f2f1; border-left: 6px solid #00897b; }
+  .status.info{ color:#004e63; background:#e1f5fe; border-left: 6px solid #039be5; }
+  .grid{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 1280px; margin: 0 auto; padding: 14px; }
+  .box{ position: relative; aspect-ratio: 16/9; background: #fff; border: 3px solid #b0bcc2; border-radius: 12px; overflow: hidden; }
+  .box video, .box iframe{ position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; object-fit: cover; }
+  .ph{ position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #f2f7f8; font-weight: 800; color: #c3d0d5; pointer-events: none; }
+  @media (max-width: 700px){ .grid{ gap: 6px; padding: 8px; } .box{ border-width: 2px; border-radius: 7px; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <h1>🎥 Video Gallery — 100 Boxes</h1>
+  <p>One pasted link → plays inside every box · YouTube · Shorts · TikTok</p>
+</header>
+<section class="controls">
+  <div class="input-row">
+    <input id="urlInput" type="url" inputmode="url" placeholder="👉 Paste TikTok / YouTube Video Link">
+    <button id="playAll" class="btn play">▶ PLAY ALL 100 BOXES</button>
+  </div>
+  <div class="btn-row">
+    <button id="changeBtn" class="btn">🔄 CHANGE VIDEO</button>
+    <button id="stopAll" class="btn">⏹ STOP ALL</button>
+    <button id="clearAll" class="btn">🗑 CLEAR ALL</button>
+    <button id="fsBtn" class="btn">⛶ FULL SCREEN</button>
+  </div>
+  <div id="status" class="status info">Paste one link above, then press ▶ PLAY ALL 100 BOXES.</div>
+  <div id="counter" class="counter">🎬 Active players: 0 / 100</div>
+</section>
+<main><div id="grid" class="grid"></div></main>
+<script>
+(function(){
+  const TOTAL = 100;
+  const grid = document.getElementById("grid"), urlInput = document.getElementById("urlInput"), statusEl = document.getElementById("status"), counterEl = document.getElementById("counter");
+  const boxes = []; let currentEmbed = null;
+
+  function setStatus(msg, cls="info"){ statusEl.textContent = msg; statusEl.className = "status " + cls; }
+
+  function buildGrid(){
+    const frag = document.createDocumentFragment();
+    for (let i=0; i<TOTAL; i++){
+      const el = document.createElement("div"); el.className = "box";
+      const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = i + 1;
+      el.appendChild(ph); frag.appendChild(el);
+      boxes.push({ el, ph, player: null });
+    }
+    grid.appendChild(frag);
+  }
+
+  function extractYouTubeId(url){
+    const m = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
+    return m ? m[1] : null;
+  }
+
+  function extractTikTokId(url){
+    const m = url.match(/tiktok\.com\/.*\/video\/(\d+)/i);
+    return m ? m[1] : null;
+  }
+
+  function mountIframe(idx, src){
+    const b = boxes[idx];
+    b.ph.style.display = "none";
+    if (b.player) b.player.remove();
+    const f = document.createElement("iframe");
+    f.src = src;
+    f.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    f.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen");
+    f.setAttribute("allowfullscreen", "true");
+    b.el.appendChild(f); b.player = f;
+  }
+
+  function mountVideo(idx, src){
+    const b = boxes[idx];
+    b.ph.style.display = "none";
+    if (b.player) b.player.remove();
+    const v = document.createElement("video");
+    v.src = src; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
+    v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+    b.el.appendChild(v); b.player = v;
+    v.play().catch(()=>{});
+  }
+
+  function clearAllPlayers(){
+    boxes.forEach(b => {
+      if (b.player){
+        if (b.player.tagName === "VIDEO"){ b.player.pause(); b.player.removeAttribute("src"); b.player.load(); }
+        b.player.remove(); b.player = null;
+      }
+      b.ph.style.display = "flex";
+    });
+    counterEl.textContent = "🎬 Active players: 0 / 100";
+  }
+
+  document.getElementById("playAll").addEventListener("click", function(){
+    const raw = urlInput.value.trim();
+    if (!raw) return setStatus("⚠️ Please paste a video link first.", "info");
+
+    let url = /^https?:\/\//i.test(raw) ? raw : "https://" + raw;
+    const ytId = extractYouTubeId(url);
+    const ttId = extractTikTokId(url);
+
+    clearAllPlayers();
+
+    if (ytId){
+      const embedUrl = `https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&playsinline=1&controls=1&rel=0&loop=1&playlist=${ytId}`;
+      boxes.forEach((_, i) => mountIframe(i, embedUrl));
+      counterEl.textContent = "🎬 Active players: 100 / 100";
+      setStatus("✅ YouTube video loaded in all 100 boxes. (Run on HTTP server or hosting to avoid file:// Error 153)", "ok");
+    } else if (ttId){
+      const embedUrl = `https://www.tiktok.com/embed/v2/${ttId}?autoplay=1&muted=1`;
+      boxes.forEach((_, i) => mountIframe(i, embedUrl));
+      counterEl.textContent = "🎬 Active players: 100 / 100";
+      setStatus("✅ TikTok video loaded in all 100 boxes.", "ok");
+    } else if (/\.(mp4|webm)(\?|$)/i.test(url)){
+      boxes.forEach((_, i) => mountVideo(i, url));
+      counterEl.textContent = "🎬 Active players: 100 / 100";
+      setStatus("✅ Direct video file playing in all 100 boxes.", "ok");
+    } else {
+      setStatus("❌ Unsupported link. Paste YouTube, Shorts, TikTok, or direct .mp4 link.", "info");
+    }
+    grid.scrollIntoView({ behavior: "smooth" });
+  });
+
+  document.getElementById("stopAll").addEventListener("click", function(){
+    boxes.forEach(b => {
+      if (b.player && b.player.tagName === "VIDEO"){ b.player.pause(); b.player.currentTime = 0; }
+    });
+    setStatus("⏹ All videos stopped.", "ok");
+  });
+
+  document.getElementById("clearAll").addEventListener("click", function(){
+    clearAllPlayers();
+    urlInput.value = "";
+    setStatus("🗑 All 100 boxes cleared.", "ok");
+  });
+
+  document.getElementById("changeBtn").addEventListener("click", function(){
+    urlInput.focus(); urlInput.select();
+    setStatus("🔁 Paste a NEW link and press ▶ PLAY ALL 100 BOXES.", "info");
+  });
+
+  document.getElementById("fsBtn").addEventListener("click", function(){
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+
+  buildGrid();
+})();
+</script>
+</body>
+</html>
